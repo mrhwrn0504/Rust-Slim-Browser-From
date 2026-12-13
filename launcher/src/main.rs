@@ -252,7 +252,7 @@ fn main() {
                     trim_process_tree(child_pid);
                     settle_stage = 3;
                     last_idle_trim = Instant::now();
-                } else if user_idle_ms() >= 4000 && last_idle_trim.elapsed().as_secs() >= 8 {
+                } else if user_idle_ms() >= 2500 && last_idle_trim.elapsed().as_secs() >= 8 {
                     trim_process_tree(child_pid);
                     last_idle_trim = Instant::now();
                 }

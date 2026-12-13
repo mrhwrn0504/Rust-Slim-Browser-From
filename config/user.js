@@ -193,27 +193,27 @@ user_pref("dom.push.enabled", false); // Disable persistent background WebPush s
 user_pref("browser.cache.disk.smart_size.enabled", false); // Enforce exact 128 MB SSD cache for fast loads
 user_pref("browser.cache.disk.capacity", 65536); // 64 MB SSD disk cache (smaller index in RAM)
 user_pref("browser.cache.memory.enable", true);
-user_pref("browser.cache.memory.capacity", 2048); // 2 MB ultra-lean RAM cache (backed by 128 MB SSD disk cache)
+user_pref("browser.cache.memory.capacity", 1024); // 1 MB ultra-lean RAM cache (backed by 64 MB SSD disk cache)
 user_pref("browser.cache.memory.max_entry_size", 512);
-user_pref("browser.sessionhistory.max_total_viewers", 1); // Keep 1 recent page ready for fast Back/Forward
-user_pref("browser.sessionhistory.max_entries", 8);
-user_pref("media.memory_cache_max_size", 1024);
-user_pref("media.memory_caches_combined_limit_kb", 2048);
-user_pref("media.cache_readahead_limit", 10);
-user_pref("media.cache_resume_threshold", 5);
-user_pref("image.mem.max_decoded_image_kb", 4096); // 4 MB ultra-lean decoded-image cache
-user_pref("image.mem.surfacecache.max_size_kb", 2048);
+user_pref("browser.sessionhistory.max_total_viewers", 0); // Do not pin full prior DOM trees in bfcache RAM
+user_pref("browser.sessionhistory.max_entries", 6);
+user_pref("media.memory_cache_max_size", 512);
+user_pref("media.memory_caches_combined_limit_kb", 1024);
+user_pref("media.cache_readahead_limit", 8);
+user_pref("media.cache_resume_threshold", 4);
+user_pref("image.mem.max_decoded_image_kb", 2048); // 2 MB ultra-lean decoded-image cache
+user_pref("image.mem.surfacecache.max_size_kb", 1024);
 user_pref("image.mem.discardable", true);
 user_pref("image.mem.animated.discardable", true);
-user_pref("image.mem.min_discard_timeout_ms", 3000);
+user_pref("image.mem.min_discard_timeout_ms", 2000);
 user_pref("dom.storage.default_quota", 5120);
 user_pref("places.history.expiration.max_pages", 2000);
 
 // 11. Intelligent Tab Lifecycle & Session I/O Optimization
 user_pref("browser.tabs.unloadOnLowMemory", true);
 user_pref("browser.tabs.remote.unloadOnLowMemory", true);
-user_pref("browser.tabs.lowMemoryPercentThreshold", 65); // Proactive background tab hibernation
-user_pref("browser.tabs.min_inactive_duration_before_unload", 120000); // Preserve recent tabs for 2 minutes while low-memory unloading remains available
+user_pref("browser.tabs.lowMemoryPercentThreshold", 55); // Proactive background tab hibernation
+user_pref("browser.tabs.min_inactive_duration_before_unload", 45000); // Hibernate idle background tabs after 45s on low memory
 user_pref("browser.tabs.loadInBackground", true);
 user_pref("browser.tabs.loadBookmarksInBackground", true);
 user_pref("browser.tabs.remote.cooperativeStreamedProcessing", true);
