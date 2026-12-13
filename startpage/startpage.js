@@ -489,4 +489,40 @@
   syncSnowButton();
   startSnow();
   }
+
+  // Lightweight multi-language startpage localization (auto-follows browser locale)
+  (() => {
+    const L = {
+      en: { ph: "Search with {E}, or enter URL...", add: "Add", modal: "Add Shortcut", name: "Name", url: "URL", cancel: "Cancel", ok: "Add", festive: "Happy Holidays · New Year", snowOn: "Click to pause snow", snowOff: "Click to enable snow", newTab: "New Tab" },
+      "zh-TW": { ph: "使用 {E} 搜尋，或輸入網址...", add: "新增", modal: "新增捷徑網頁", name: "網站名稱", url: "網址 URL", cancel: "取消", ok: "確認新增", festive: "節日快樂 · 喜迎新年", snowOn: "點擊暫停飄雪", snowOff: "點擊開啟飄雪", newTab: "新分頁" },
+      ja: { ph: "{E} で検索、またはURLを入力...", add: "追加", modal: "ショートカットを追加", name: "サイト名", url: "URL", cancel: "キャンセル", ok: "追加する", festive: "メリークリスマス · 新年", snowOn: "雪を停止", snowOff: "雪を表示", newTab: "新しいタブ" },
+      ko: { ph: "{E} 검색 또는 URL 입력...", add: "추가", modal: "바로가기 추가", name: "이름", url: "URL", cancel: "취소", ok: "추가", festive: "즐거운 연말 · 새해", snowOn: "눈 멈추기", snowOff: "눈 켜기", newTab: "새 탭" },
+      es: { ph: "Buscar con {E} o escribir URL...", add: "Añadir", modal: "Añadir acceso directo", name: "Nombre", url: "URL", cancel: "Cancelar", ok: "Añadir", festive: "Felices Fiestas · Año Nuevo", snowOn: "Pausar nieve", snowOff: "Activar nieve", newTab: "Nueva pestaña" },
+      fr: { ph: "Rechercher avec {E} ou saisir une URL...", add: "Ajouter", modal: "Ajouter un raccourci", name: "Nom", url: "URL", cancel: "Annuler", ok: "Ajouter", festive: "Joyeuses Fêtes · Nouvel An", snowOn: "Mettre en pause la neige", snowOff: "Activer la neige", newTab: "Nouvel onglet" },
+      de: { ph: "Mit {E} suchen oder URL eingeben...", add: "Neu", modal: "Verknüpfung hinzufügen", name: "Name", url: "URL", cancel: "Abbrechen", ok: "Hinzufügen", festive: "Frohe Festtage · Neujahr", snowOn: "Schnee pausieren", snowOff: "Schnee aktivieren", newTab: "Neuer Tab" },
+      pt: { ph: "Pesquisar no {E} ou digitar URL...", add: "Adicionar", modal: "Adicionar atalho", name: "Nome", url: "URL", cancel: "Cancelar", ok: "Adicionar", festive: "Boas Festas · Ano Novo", snowOn: "Pausar neve", snowOff: "Ativar neve", newTab: "Nova aba" },
+      ru: { ph: "Поиск в {E} или введите URL...", add: "Добавить", modal: "Добавить закладку", name: "Название", url: "URL", cancel: "Отмена", ok: "Добавить", festive: "С праздниками · С Новым годом", snowOn: "Остановить снег", snowOff: "Включить снег", newTab: "Новая вкладка" },
+      ar: { ph: "ابحث باستخدام {E} أو أدخل رابطاً...", add: "إضافة", modal: "إضافة اختصار", name: "الاسم", url: "الرابط", cancel: "إلغاء", ok: "إضافة", festive: "أعياد سعيدة · عام جديد", snowOn: "إيقاف الثلج", snowOff: "تشغيل الثلج", newTab: "علامة تبويب جديدة" }
+    };
+    const nl = (navigator.language || "zh-CN").toLowerCase();
+    const key = nl.startsWith("zh-tw") || nl.startsWith("zh-hk") ? "zh-TW" : nl.startsWith("zh") ? null : (L[nl.slice(0, 2)] ? nl.slice(0, 2) : "en");
+    if (!key) return;
+    const t = L[key];
+    if (nl.startsWith("ar")) document.documentElement.dir = "rtl";
+    document.title = t.newTab;
+    const syncLoc = () => { input.placeholder = t.ph.replace("{E}", ENGINES[currentEngine].name); };
+    optButtons.forEach((b) => b.addEventListener("click", () => setTimeout(syncLoc, 0)));
+    syncLoc();
+    const mt = document.getElementById("add-modal-title"); if (mt) mt.textContent = t.modal;
+    const ac = document.getElementById("add-cancel"); if (ac) ac.textContent = t.cancel;
+    const ap = addForm?.querySelector(".btn-pri"); if (ap) ap.textContent = t.ok;
+    const sb = document.getElementById("snow-badge");
+    if (sb) {
+      const spans = sb.querySelectorAll("span");
+      if (spans[1]) spans[1].textContent = t.festive;
+    }
+    const ab = document.getElementById("add-shortcut-btn");
+    const abl = ab?.querySelector(".label"); if (abl) abl.textContent = t.add;
+  })();
+
 })();

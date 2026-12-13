@@ -56,6 +56,7 @@ unsafe extern "system" {
     fn SendMessageTimeoutW(h_wnd: *mut c_void, msg: u32, w: usize, l: isize, f: u32, t: u32, r: *mut usize) -> isize;
     fn IsIconic(h_wnd: *mut c_void) -> i32;
     fn GetLastInputInfo(plii: *mut LastInputInfo) -> i32;
+    fn MessageBoxW(h_wnd: *mut c_void, text: *const u16, caption: *const u16, utype: u32) -> i32;
 }
 
 const MOZILLA_CLASS: &[u16] = &[
@@ -77,13 +78,13 @@ fn sanitize_window_title(hwnd: *mut c_void) {
         let mut tbuf = [0u16; 256];
         let tlen = GetWindowTextW(hwnd, tbuf.as_mut_ptr(), 256);
         let cur = if tlen > 0 { String::from_utf16_lossy(&tbuf[..tlen as usize]) } else { String::new() };
-        if cur.is_empty() || matches!(cur.as_str(), "Mozilla Firefox" | "Nightly" | "微软浏览器" | "Microsoft" | "AetherBrowser" | "Zen Browser" | "Form") {
-            let title: Vec<u16> = "浏览器\0".encode_utf16().collect();
+        if cur.is_empty() || matches!(cur.as_str(), "Mozilla Firefox" | "Nightly" | "微软浏览器" | "浏览器" | "Microsoft" | "AetherBrowser" | "Zen Browser") {
+            let title: Vec<u16> = "Form\0".encode_utf16().collect();
             SetWindowTextW(hwnd, title.as_ptr());
-        } else if ["Mozilla Firefox", "Nightly", "微软浏览器", "Microsoft", "AetherBrowser", "Zen Browser", "Form"].iter().any(|s| cur.contains(s)) {
-            let fixed = cur.replace("Mozilla Firefox", "浏览器").replace("Nightly", "浏览器")
-                .replace("微软浏览器", "浏览器").replace("Microsoft", "浏览器")
-                .replace("AetherBrowser", "浏览器").replace("Zen Browser", "浏览器").replace("Form", "浏览器");
+        } else if ["Mozilla Firefox", "Nightly", "微软浏览器", "浏览器", "Microsoft", "AetherBrowser", "Zen Browser"].iter().any(|s| cur.contains(s)) {
+            let fixed = cur.replace("Mozilla Firefox", "Form").replace("Nightly", "Form")
+                .replace("微软浏览器", "Form").replace("浏览器", "Form")
+                .replace("Microsoft", "Form").replace("AetherBrowser", "Form").replace("Zen Browser", "Form");
             let title: Vec<u16> = fixed.encode_utf16().chain(std::iter::once(0)).collect();
             SetWindowTextW(hwnd, title.as_ptr());
         }
@@ -187,7 +188,15 @@ fn main() {
 
     let mut child = match cmd.spawn() {
         Ok(c) => c,
-        Err(_) => return,
+        Err(err) => {
+            let msg: Vec<u16> = format!(
+                "Failed to launch Form core engine (OS error {:?}).\n\nFor Windows 7 SP1 x64, please use the Win7 launcher (launcher-win7) with Firefox 115 ESR or a Win10 API compatibility layer.\0",
+                err.raw_os_error().unwrap_or(0)
+            ).encode_utf16().collect();
+            let cap: Vec<u16> = "Form\0".encode_utf16().collect();
+            unsafe { MessageBoxW(std::ptr::null_mut(), msg.as_ptr(), cap.as_ptr(), 0x10); }
+            return;
+        }
     };
     let child_pid = child.id();
     let running = Arc::new(AtomicBool::new(true));

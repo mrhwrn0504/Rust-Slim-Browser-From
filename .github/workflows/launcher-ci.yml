@@ -7,11 +7,8 @@ on:
     branches: [ main ]
 
 jobs:
-  build-windows-launcher:
+  build-windows-launchers:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: launcher
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,14 +16,20 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Run unit tests
-        run: cargo test --locked
+      - name: Test and build main launcher (Win10/11)
+        working-directory: launcher
+        run: |
+          cargo test --locked
+          cargo build --release --locked
 
-      - name: Build release binary
-        run: cargo build --release --locked
+      - name: Build pure Win32 Windows 7 launcher (NT 6.1)
+        working-directory: launcher-win7
+        run: cargo build --release
 
-      - name: Upload launcher artifact
+      - name: Upload launcher artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: browser-win64-launcher
-          path: launcher/target/release/launcher.exe
+          name: form-windows-launchers
+          path: |
+            launcher/target/release/launcher.exe
+            launcher-win7/target/release/form-launcher-win7.exe
