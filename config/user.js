@@ -190,8 +190,8 @@ user_pref("browser.cache.disk.enable", true);
 user_pref("browser.cache.offline.enable", false);
 user_pref("network.http.rcwn.enabled", false);
 user_pref("dom.push.enabled", false); // Disable persistent background WebPush service & socket
-user_pref("browser.cache.disk.smart_size.enabled", false); // Enforce exact 128 MB SSD cache for fast loads
-user_pref("browser.cache.disk.capacity", 65536); // 64 MB SSD disk cache (smaller index in RAM)
+user_pref("browser.cache.disk.smart_size.enabled", false); // Enforce exact 32 MB SSD cache for fast loads without index bloat
+user_pref("browser.cache.disk.capacity", 32768); // 32 MB SSD disk cache (smaller index in RAM)
 user_pref("browser.cache.memory.enable", true);
 user_pref("browser.cache.memory.capacity", 1024); // 1 MB ultra-lean RAM cache (backed by 64 MB SSD disk cache)
 user_pref("browser.cache.memory.max_entry_size", 512);
@@ -207,7 +207,7 @@ user_pref("image.mem.discardable", true);
 user_pref("image.mem.animated.discardable", true);
 user_pref("image.mem.min_discard_timeout_ms", 2000);
 user_pref("dom.storage.default_quota", 5120);
-user_pref("places.history.expiration.max_pages", 2000);
+user_pref("places.history.expiration.max_pages", 1500);
 
 // 11. Intelligent Tab Lifecycle & Session I/O Optimization
 user_pref("browser.tabs.unloadOnLowMemory", true);

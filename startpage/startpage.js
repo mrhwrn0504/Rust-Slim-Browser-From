@@ -306,8 +306,12 @@
   let lastDraw = 0, nextDraw = 0;
   let W = 0, H = 0;
   let windowFocused = true;
+  let idlePaused = false;
+  let idleTimer = 0;
+  let lastActivityAt = 0;
+  const IDLE_PAUSE_MS = 6000;
   const canAnimateSnow = () =>
-    snowEnabled && windowFocused && document.visibilityState !== "hidden";
+    snowEnabled && windowFocused && document.visibilityState !== "hidden" && !idlePaused;
 
   const makeCrystalSprite = (size, strokeCol, fillCol) => {
     const c = document.createElement("canvas");
@@ -434,6 +438,17 @@
     rafId = requestAnimationFrame(tick);
   };
 
+  const pauseSnowForIdle = () => {
+    idleTimer = 0;
+    idlePaused = true;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    lastDraw = 0;
+  };
+  const armSnowIdleTimer = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    if (!snowEnabled || !windowFocused || document.visibilityState === "hidden") return;
+    idleTimer = window.setTimeout(pauseSnowForIdle, IDLE_PAUSE_MS);
+  };
   const startSnow = () => {
     if (!rafId && canAnimateSnow()) {
       resize();
@@ -444,13 +459,25 @@
       lastDraw = 0;
       rafId = requestAnimationFrame(tick);
     }
+    armSnowIdleTimer();
   };
   const stopSnow = () => {
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = 0; }
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     lastDraw = 0;
     if (resizeFrame) cancelAnimationFrame(resizeFrame);
     resizeFrame = 0;
     canvas.width = canvas.height = 0;
+  };
+  const noteUserActivity = () => {
+    const now = performance.now();
+    if (!idlePaused && now - lastActivityAt < 300) return;
+    lastActivityAt = now;
+    if (!snowEnabled || !windowFocused || document.visibilityState === "hidden") return;
+    const wasPaused = idlePaused;
+    idlePaused = false;
+    if (wasPaused) startSnow();
+    else armSnowIdleTimer();
   };
   const syncSnowButton = () => {
     snowBtn.classList.toggle("paused", !snowEnabled);
@@ -459,6 +486,7 @@
   };
   const setSnowEnabled = (enabled, persist = true) => {
     snowEnabled = !snowMotion.matches && enabled;
+    idlePaused = false;
     if (persist) {
       try { localStorage.setItem(snowPrefKey, String(snowEnabled)); }
       catch (err) {}
@@ -470,17 +498,23 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       windowFocused = true;
+      idlePaused = false;
       startSnow();
     } else stopSnow();
   });
   window.addEventListener("blur", () => {
     windowFocused = false;
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = 0; }
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     lastDraw = 0;
   });
   window.addEventListener("focus", () => {
     windowFocused = true;
+    idlePaused = false;
     startSnow();
+  });
+  ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach((evt) => {
+    window.addEventListener(evt, noteUserActivity, { passive: true });
   });
   snowBtn.addEventListener("click", () => setSnowEnabled(!snowEnabled));
   snowMotion.addEventListener("change", event => {

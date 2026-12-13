@@ -164,27 +164,103 @@ fn trim_process_tree(root_pid: u32) {
     unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX); }
 }
 
-fn user_idle_ms() -> u32 {
+fn user_idle_info() -> (u32, u32) {
     unsafe {
         let mut lii = LastInputInfo { cb_size: mem::size_of::<LastInputInfo>() as u32, dw_time: 0 };
         if GetLastInputInfo(&mut lii) != 0 && lii.dw_time != 0 {
-            GetTickCount().wrapping_sub(lii.dw_time)
+            (GetTickCount().wrapping_sub(lii.dw_time), lii.dw_time)
         } else {
-            10_000
+            (10_000, 0)
         }
     }
+}
+
+fn should_trim_idle(idle_ms: u32, input_tick: u32, last_tick: u32, since_last_trim_secs: u64) -> bool {
+    if idle_ms < 8000 {
+        return false;
+    }
+    // Wait until loading settles, trim once per idle episode (20s cooldown), or gently every 28s.
+    (input_tick != last_tick && since_last_trim_secs >= 20)
+        || (idle_ms >= 25_000 && since_last_trim_secs >= 28)
+}
+
+fn sleep_interruptible(running: &AtomicBool, total_ms: u64) {
+    let mut rem = total_ms;
+    while rem > 0 && running.load(Ordering::Relaxed) {
+        let step = rem.min(200);
+        thread::sleep(Duration::from_millis(step));
+        rem -= step;
+    }
+}
+
+fn is_zen_running() -> bool {
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(0x00000002, 0);
+        if snap == (-1isize as *mut c_void) || snap.is_null() {
+            return false;
+        }
+        let mut entry: ProcessEntry32W = mem::zeroed();
+        entry.dw_size = mem::size_of::<ProcessEntry32W>() as u32;
+        let mut found = false;
+        if Process32FirstW(snap, &mut entry) != 0 {
+            loop {
+                let len = entry.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(260);
+                if String::from_utf16_lossy(&entry.sz_exe_file[..len]).eq_ignore_ascii_case("zen.exe") {
+                    found = true;
+                    break;
+                }
+                if Process32NextW(snap, &mut entry) == 0 { break; }
+            }
+        }
+        CloseHandle(snap);
+        found
+    }
+}
+
+fn build_zen_args(profile_dir: &Path, extra: &[String], secondary: bool) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> = Vec::with_capacity(extra.len() * 2 + 4);
+    if !secondary {
+        args.push("-wait-for-browser".into());
+    }
+    args.push("-profile".into());
+    args.push(profile_dir.as_os_str().to_os_string());
+    if !secondary {
+        args.push("--allow-downgrade".into());
+    }
+    let mut expect_val = false;
+    for raw in extra {
+        if expect_val || raw.starts_with('-') {
+            expect_val = matches!(raw.as_str(), "-url" | "-new-tab" | "-new-window" | "-P" | "-profile");
+            args.push(raw.into());
+        } else {
+            args.push(if secondary { "-new-tab" } else { "-url" }.into());
+            args.push(raw.into());
+        }
+    }
+    args
 }
 
 fn main() {
     let exe = env::current_exe().unwrap_or_else(|_| PathBuf::from("."));
     let app_dir = exe.parent().unwrap_or_else(|| Path::new("."));
     let profile_dir = app_dir.join("profile");
-    clean_lock(&profile_dir);
+    let user_args: Vec<String> = env::args().skip(1).collect();
+    let zen_exe = app_dir.join("zen.exe");
 
-    let mut cmd = Command::new(app_dir.join("zen.exe"));
-    cmd.arg("-wait-for-browser").arg("-profile").arg(&profile_dir).arg("--allow-downgrade")
-        .env("MOZ_CRASHREPORTER_DISABLE", "1").env("MOZ_CRASHREPORTER", "0")
-        .args(env::args().skip(1));
+    if is_zen_running() {
+        let _ = Command::new(&zen_exe)
+            .args(build_zen_args(&profile_dir, &user_args, true))
+            .env("MOZ_CRASHREPORTER_DISABLE", "1")
+            .env("MOZ_CRASHREPORTER", "0")
+            .spawn();
+        return;
+    }
+
+    clean_lock(&profile_dir);
+    let mut cmd = Command::new(&zen_exe);
+    cmd.args(build_zen_args(&profile_dir, &user_args, false))
+        .env("MOZ_CRASHREPORTER_DISABLE", "1")
+        .env("MOZ_CRASHREPORTER", "0");
 
     let mut child = match cmd.spawn() {
         Ok(c) => c,
@@ -224,37 +300,41 @@ fn main() {
         let mut settle_stage = 0u8;
         let launch_done_at = Instant::now();
         let mut last_idle_trim = Instant::now();
+        let mut last_trimmed_input_tick = 0u32;
         while guard_running.load(Ordering::Relaxed) {
-            thread::sleep(Duration::from_millis(if settle_stage < 3 { 400 } else { 2500 }));
+            sleep_interruptible(&guard_running, if settle_stage < 2 { 500 } else { 3000 });
             if !guard_running.load(Ordering::Relaxed) { break; }
 
             let hwnd = branding.hwnd as *mut c_void;
             sanitize_window_title(hwnd);
             let minimized = !hwnd.is_null() && unsafe { IsIconic(hwnd) != 0 };
-            if minimized && !trimmed_minimized {
-                thread::sleep(Duration::from_secs(2));
+            if minimized && (!trimmed_minimized || last_idle_trim.elapsed().as_secs() >= 45) {
+                if !trimmed_minimized {
+                    thread::sleep(Duration::from_secs(2));
+                }
                 if guard_running.load(Ordering::Relaxed) && unsafe { IsIconic(hwnd) != 0 } {
                     trim_process_tree(child_pid);
                     trimmed_minimized = true;
+                    last_idle_trim = Instant::now();
                 }
             } else if !minimized {
                 trimmed_minimized = false;
                 let elapsed = launch_done_at.elapsed().as_millis();
-                if settle_stage == 0 && elapsed >= 4500 {
+                if settle_stage == 0 && elapsed >= 6000 {
                     trim_process_tree(child_pid);
                     settle_stage = 1;
                     last_idle_trim = Instant::now();
-                } else if settle_stage == 1 && elapsed >= 9000 {
+                } else if settle_stage == 1 && elapsed >= 15000 {
                     trim_process_tree(child_pid);
                     settle_stage = 2;
                     last_idle_trim = Instant::now();
-                } else if settle_stage == 2 && elapsed >= 14000 {
-                    trim_process_tree(child_pid);
-                    settle_stage = 3;
-                    last_idle_trim = Instant::now();
-                } else if user_idle_ms() >= 2500 && last_idle_trim.elapsed().as_secs() >= 8 {
-                    trim_process_tree(child_pid);
-                    last_idle_trim = Instant::now();
+                } else if settle_stage >= 2 {
+                    let (idle_ms, input_tick) = user_idle_info();
+                    if should_trim_idle(idle_ms, input_tick, last_trimmed_input_tick, last_idle_trim.elapsed().as_secs()) {
+                        trim_process_tree(child_pid);
+                        last_idle_trim = Instant::now();
+                        last_trimmed_input_tick = input_tick;
+                    }
                 }
             }
         }
@@ -290,5 +370,27 @@ mod tests {
     fn test_process_tree_includes_root() {
         let pid = std::process::id();
         assert!(collect_process_tree(pid).contains(&pid));
+    }
+
+    #[test]
+    fn test_idle_trim_policy() {
+        assert!(!should_trim_idle(3000, 100, 50, 25));
+        assert!(!should_trim_idle(8500, 100, 50, 10));
+        assert!(should_trim_idle(8500, 100, 50, 20));
+        assert!(!should_trim_idle(12_000, 100, 100, 22));
+        assert!(should_trim_idle(30_000, 100, 100, 28));
+    }
+
+    #[test]
+    fn test_build_zen_args_routes_urls() {
+        let prof = Path::new("profile");
+        let cold = build_zen_args(prof, &["https://cn.bing.com".into()], false);
+        assert!(cold.iter().any(|a| a == "-wait-for-browser"));
+        assert!(cold.windows(2).any(|w| w[0] == "-url" && w[1] == "https://cn.bing.com"));
+
+        let hot = build_zen_args(prof, &["https://www.baidu.com".into()], true);
+        assert!(!hot.iter().any(|a| a == "-wait-for-browser"));
+        assert!(!hot.iter().any(|a| a == "--allow-downgrade"));
+        assert!(hot.windows(2).any(|w| w[0] == "-new-tab" && w[1] == "https://www.baidu.com"));
     }
 }
