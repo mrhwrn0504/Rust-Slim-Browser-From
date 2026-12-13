@@ -1,0 +1,17 @@
+name: ✨ 功能建议
+description: 提出新功能构想、UI 美化或性能优化建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 建议内容
+      description: 描述希望新增或改进的功能及使用场景
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: 性能与内存预期影响
+      description: 简述该功能是否会增加常驻进程或影响冷启动耗时

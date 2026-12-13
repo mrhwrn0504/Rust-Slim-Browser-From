@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="color-scheme" content="light" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src chrome:; script-src chrome:; img-src chrome: data: https:; object-src 'none'" />
+  <title>新标签页</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgMTI4IDEyOCI+PHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjEyMiIgaGVpZ2h0PSIxMjIiIHJ4PSIzNSIgZmlsbD0id2hpdGUiIHN0cm9rZT0iI0JDQ0FEQiIgc3Ryb2tlLXdpZHRoPSIyLjUiLz48cGF0aCBkPSJNOTAuMDA0MzU0ODY5MDIxODIgNDMuNjgzMTcxMzE0MjUzMjdBMzMgMzMgMCAxIDAgOTAuMDA0MzU0ODY5MDIxODIgODQuMzE2ODI4Njg1NzQ2NzMiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE5MTkxOSIgc3Ryb2tlLXdpZHRoPSIxNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZmlsbD0iIzg4QTVDNyIgZD0iTTE3IDY2UTYxIDczIDEwOSA0N1E5OSA2OCA3MiA3M1E0MyA3OCAxNyA2NloiLz48L3N2Zz4=" />
+  <link rel="stylesheet" href="chrome://browser/content/startpage.css" />
+</head>
+<body>
+  <div class="studio-bg" aria-hidden="true"></div>
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <main class="wrap">
+    <div class="brand microsoft-brand" aria-label="Microsoft">
+      <svg class="microsoft-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="1" y="1" width="14" height="14" fill="#F25022"/>
+        <rect x="17" y="1" width="14" height="14" fill="#7FBA00"/>
+        <rect x="1" y="17" width="14" height="14" fill="#00A4EF"/>
+        <rect x="17" y="17" width="14" height="14" fill="#FFB900"/>
+      </svg>
+      <span class="brand-name microsoft-name">Microsoft</span>
+    </div>
+
+    <div class="search-wrap">
+      <form role="search" id="search-form" class="search-box" autocomplete="off">
+        <button type="button" id="engine-toggle" class="engine-pill" aria-haspopup="listbox" aria-expanded="false" title="选择默认搜索引擎">
+          <span id="engine-icon" class="provider-icon bing" aria-hidden="true"></span>
+          <span id="engine-label">Bing</span>
+          <svg class="chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 6 8 10 12 6"/></svg>
+        </button>
+        <input id="q" type="text" placeholder="使用 Bing 搜索，或输入网址..." autofocus />
+        <button type="submit" class="go-btn" aria-label="搜索">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+        </button>
+      </form>
+
+      <div id="engine-menu" class="engine-menu" role="listbox" hidden>
+        <button type="button" class="engine-opt" data-engine="bing" role="option">
+          <span class="provider-icon" aria-hidden="true"></span>
+          <span class="opt-text"><strong>Bing</strong><small>cn.bing.com</small></span>
+          <span class="check">✓</span>
+        </button>
+        <button type="button" class="engine-opt" data-engine="google" role="option">
+          <span class="provider-icon" aria-hidden="true"></span>
+          <span class="opt-text"><strong>Google</strong><small>google.com</small></span>
+          <span class="check">✓</span>
+        </button>
+        <button type="button" class="engine-opt" data-engine="baidu" role="option">
+          <span class="provider-icon" aria-hidden="true"></span>
+          <span class="opt-text"><strong>Baidu</strong><small>baidu.com</small></span>
+          <span class="check">✓</span>
+        </button>
+      </div>
+    </div>
+
+    <nav id="shortcuts" class="shortcuts" aria-label="常用网站"></nav>
+
+    <button type="button" id="snow-badge" class="festive-badge" title="点击开启或暂停飘雪">
+      <span class="flake">❄</span>
+      <span>圣诞快乐 · 喜迎元旦 · 新年大吉</span>
+    </button>
+  </main>
+
+  <div id="add-modal" class="modal-backdrop" hidden>
+    <form id="add-form" class="modal-card" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="add-modal-title" tabindex="-1">
+      <h3 id="add-modal-title">添加快捷网页</h3>
+      <label class="field">
+        <span>网站名称</span>
+        <input id="add-name" type="text" maxlength="16" placeholder="例如：DeepSeek" required />
+      </label>
+      <label class="field">
+        <span>网址 URL</span>
+        <input id="add-url" type="text" placeholder="https://..." required />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="add-cancel" class="btn-sec">取消</button>
+        <button type="submit" class="btn-pri">确认添加</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="chrome://browser/content/startpage.js"></script>
+</body>
+</html>

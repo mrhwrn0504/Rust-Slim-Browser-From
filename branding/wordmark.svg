@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 44" width="180" height="44">
+  <defs>
+    <linearGradient id="browser-wordmark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7f8fa"/>
+      <stop offset="100%" stop-color="#88a5c7"/>
+    </linearGradient>
+  </defs>
+  <text x="4" y="32" fill="url(#browser-wordmark)" font-family="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI, sans-serif" font-size="30" font-weight="650" letter-spacing="1">浏览器</text>
+</svg>

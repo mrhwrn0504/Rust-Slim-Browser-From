@@ -1,0 +1,34 @@
+# Build & IDE artifacts
+target/
+*.pdb
+*.obj
+*.res
+*.log
+
+# Browser binary runtime & large upstream blobs (attach binary zips to GitHub Releases instead)
+*.exe
+*.dll
+*.ja
+*.xpi
+*.zip
+*.7z
+
+# Personal profile, databases & caches (NEVER commit user data)
+profile/
+cache2/
+startupCache/
+shader-cache/
+storage/
+thumbnails/
+minidumps/
+crashes/
+datareporting/
+jumpListCache/
+*.sqlite*
+*.db
+*.lz4
+*.jsonlz4
+prefs*.js
+parent.lock
+.DS_Store
+Thumbs.db

@@ -1,0 +1,30 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableAppUpdate": true,
+    "DisableFirefoxAccounts": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "RequestedLocales": ["zh-CN"],
+    "SearchSuggestEnabled": true,
+    "SearchEngines": {
+      "Add": [
+        {
+          "Name": "Bing",
+          "URLTemplate": "https://cn.bing.com/search?q={searchTerms}",
+          "Method": "GET",
+          "IconURL": "https://cn.bing.com/favicon.ico",
+          "Alias": "@bing",
+          "Description": "Bing Search",
+          "SuggestURLTemplate": "https://api.bing.com/osjson.aspx?query={searchTerms}&language=zh-CN"
+        }
+      ]
+    },
+    "Preferences": {
+      "toolkit.legacyUserProfileCustomizations.stylesheets": true,
+      "geo.enabled": true
+    }
+  }
+}
