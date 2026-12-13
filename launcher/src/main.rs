@@ -155,7 +155,11 @@ const HARDWS_MAX_ENABLE: u32 = 4;
 const HARDWS_MAX_DISABLE: u32 = 8;
 
 fn working_set_budget(priv_bytes: usize) -> (usize, usize) {
-    if priv_bytes >= 50 * MB {
+    if priv_bytes >= 260 * MB {
+        (64 * MB, 160 * MB)
+    } else if priv_bytes >= 150 * MB {
+        (48 * MB, 128 * MB)
+    } else if priv_bytes >= 50 * MB {
         (24 * MB, 64 * MB)
     } else if priv_bytes >= 20 * MB {
         (4 * MB, 12 * MB)
@@ -392,7 +396,9 @@ fn main() {
         let launch_done_at = Instant::now();
         let mut last_cap_at = Instant::now();
         let mut prev_cpu_at = Instant::now();
-        let mut prev_cpu_ms = tree_cpu_ms(&collect_process_tree(child_pid));
+        let init_pids = collect_process_tree(child_pid);
+        let mut prev_pid_count = init_pids.len();
+        let mut prev_cpu_ms = tree_cpu_ms(&init_pids);
         while guard_running.load(Ordering::Relaxed) {
             sleep_interruptible(&guard_running, if capped { 500 } else { 1500 });
             if !guard_running.load(Ordering::Relaxed) { break; }
@@ -416,11 +422,13 @@ fn main() {
                 let cur_cpu = tree_cpu_ms(&pids);
                 let dt_ms = prev_cpu_at.elapsed().as_millis() as u64;
                 let cpu_rate = cur_cpu.saturating_sub(prev_cpu_ms) * 1000 / dt_ms.max(1);
+                let spawned_child = pids.len() > prev_pid_count;
+                prev_pid_count = pids.len();
                 prev_cpu_ms = cur_cpu;
                 prev_cpu_at = Instant::now();
 
                 let idle_ms = user_idle_ms();
-                let busy = cpu_rate >= 1200;
+                let busy = spawned_child || cpu_rate >= 450;
                 if capped && (idle_ms < 2500 || busy) {
                     uncap_process_tree(child_pid);
                     capped = false;
@@ -469,6 +477,8 @@ mod tests {
 
     #[test]
     fn test_working_set_budget_tiers() {
+        assert_eq!(working_set_budget(320 * MB), (64 * MB, 160 * MB));
+        assert_eq!(working_set_budget(220 * MB), (48 * MB, 128 * MB));
         assert_eq!(working_set_budget(80 * MB), (24 * MB, 64 * MB));
         assert_eq!(working_set_budget(28 * MB), (4 * MB, 12 * MB));
         assert_eq!(working_set_budget(7 * MB), (1 * MB, 4 * MB));

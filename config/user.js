@@ -59,13 +59,14 @@ user_pref("media.utility-process.enabled", false); // Decode audio in-process wi
 user_pref("media.utility-ffmpeg.enabled", false);
 user_pref("media.utility-wmf.enabled", false);
 user_pref("media.utility-mfmediaengine.enabled", false);
+user_pref("media.wmf.media-engine.enabled", 0); // Disable standalone mfMediaEngineCDM utility process (~7MB)
 user_pref("dom.ipc.keepProcessesAlive.web", 0); // Immediately retire empty content processes
 user_pref("dom.ipc.keepProcessesAlive.privilegedabout", 0); // Do not pin extra privilegedabout process in RAM
 user_pref("dom.ipc.keepProcessesAlive.privilegedmozilla", 0);
 user_pref("dom.ipc.keepProcessesAlive.extension", 0);
 user_pref("dom.ipc.processPriorityManager.enabled", true); // Dynamic priority & memory management for background tabs
 user_pref("dom.ipc.processPriorityManager.backgroundPerceivableGracePeriodMS", 1000);
-user_pref("dom.workers.maxPerDomain", 8); // Bound max worker threads per origin
+user_pref("dom.workers.maxPerDomain", 4); // Bound max worker threads per origin
 user_pref("browser.tabs.remote.warmup.enabled", true); // Use the built-in bounded tab warmup for responsive switching
 
 user_pref("toolkit.crashreporter.enabled", false); // Disable crash helper and reporter processes
@@ -103,17 +104,21 @@ user_pref("javascript.options.mem.gc_high_frequency_large_heap_growth", 110);
 user_pref("javascript.options.mem.gc_high_frequency_small_heap_growth", 110);
 user_pref("javascript.options.mem.high_frequency_heap_growth_max", 110); // Tighter heap growth bound
 user_pref("javascript.options.mem.high_frequency_heap_growth_min", 102);
-user_pref("javascript.options.mem.nursery.max_kb", 1024); // 1MB ultra-lean nursery
+user_pref("javascript.options.mem.gc_small_heap_size_max_mb", 32);
+user_pref("javascript.options.mem.gc_high_frequency_time_limit_ms", 500);
+user_pref("javascript.options.mem.nursery.max_kb", 512); // 512KB ultra-lean nursery minimizes 2MB GC buffer retention
 user_pref("javascript.options.mem.nursery.min_kb", 128);
-user_pref("javascript.options.mem.nursery_eager_collection_timeout_ms", 800);
+user_pref("javascript.options.mem.nursery_eager_collection_timeout_ms", 400);
 user_pref("javascript.options.mem.gc_max_helper_threads", 1);
 user_pref("javascript.options.mem.gc_max_parallel_marking_threads", 1);
 user_pref("layout.reflow.synthMouseMove", false); // Prevent synthetic mouse move reflows during DOM mutations
-user_pref("javascript.options.mem.gc_empty_chunk_count_max", 1);
-user_pref("javascript.options.mem.gc_empty_chunk_count_min", 0);
 user_pref("javascript.options.mem.gc_min_empty_chunk_count", 0);
-user_pref("javascript.options.mem.gc_max_empty_chunk_count", 1);
 user_pref("memory.free_dirty_pages", true);
+user_pref("memory.lazypurge.enable", false); // Return freed dirty jemalloc pages to Windows immediately
+user_pref("memory.lazypurge.reuse_grace_period", 0);
+user_pref("memory.phc.enabled", false); // Eliminate Probabilistic Heap Checker background overhead
+user_pref("memory.ghost_window_timeout_seconds", 10); // Purge detached ghost windows 6x faster
+user_pref("memory.memory_pressure_on_background", true);
 user_pref("config.trim_on_minimize", true); // Immediately trim OS working set when minimized
 
 // 7. Network & Search Pipeline Optimization (Fast China DNS/TLS, Zero Hang)
@@ -139,8 +144,6 @@ user_pref("network.prefetch-next", false); // Disable heavy predictive backgroun
 user_pref("network.predictor.enabled", false); // Disable CPU/RAM predicting engine
 user_pref("network.http.max-connections", 160);
 user_pref("network.http.max-persistent-connections-per-server", 10);
-user_pref("browser.urlbar.speculativeConnect.enabled", true); // Fast speculative connect when typing URL
-user_pref("browser.urlbar.maxRichResults", 8); // Snappy lean suggestions
 user_pref("image.mem.decode_bytes_at_a_time", 65536); // Fast progressive decode chunks
 
 // 8. Retained Display Lists & Parallel Stylo Multi-Core CSS Matching
@@ -148,28 +151,34 @@ user_pref("layout.display-list.retain", true); // RDL: Only rebuild mutated disp
 user_pref("layout.display-list.retain.chrome", true);
 user_pref("layout.css.servo.parallel-element-styling", true); // Parallel multi-threaded CSS restyling
 
-// 9. GPU Compositing, WebRender & APZ Momentum Scrolling (Zero-Jank, No SWGL Bloat)
-user_pref("layers.gpu-process.enabled", true); // Avoid loading ~150MB NVIDIA / ~66MB Intel D3D11 compiler DLLs inside main process (-86~94MB Priv)
+// 9. GPU Compositing, WebRender & APZ Momentum Scrolling (In-Process Hardware D3D11 WR: -150MB & Faster Cold Boot)
+user_pref("layers.gpu-process.enabled", false); // Avoid 240-300MB duplicate GPU process while retaining hardware WR
 user_pref("layers.acceleration.force-enabled", true);
+user_pref("layers.acceleration.disabled", false);
 user_pref("gfx.webrender.all", true);
-user_pref("gfx.webrender.software", false); // Prefer WebRender pipeline without pinning extra SWGL surface pools
-user_pref("webgl.out-of-process", true); // Keep WebGL work out of the main/content process
-user_pref("gfx.webrender.compositor", true);
-user_pref("gfx.webrender.compositor.force-enabled", false); // Avoid Intel UHD 27.20 D3D11 compositor GPU crash/SW-WR fallback
+user_pref("gfx.webrender.software", false);
+user_pref("webgl.out-of-process", false);
+user_pref("gfx.webrender.compositor", false);
+user_pref("gfx.webrender.compositor.force-enabled", false);
+user_pref("gfx.webrender.compositor.surface-pool-size", 4);
 user_pref("gfx.webrender.picture-caching", true);
-user_pref("gfx.webrender.threaded-present", false); // Prevent SwapChain stall/window-drag hitching on integrated GPU
-user_pref("widget.windows.high-priority-compositor", false); // Keep compositor priority balanced with Win32 window drag loop
-user_pref("gfx.canvas.max-size", 4096); // Bound canvas texture dimensions to avoid runaway VRAM commit
+user_pref("gfx.webrender.threaded-present", false);
+user_pref("gfx.webrender.render-backend-thread-count", 1);
+user_pref("gfx.webrender.worker-thread-local-arena", false);
+user_pref("widget.windows.high-priority-compositor", false);
+user_pref("gfx.webrender.max-shared-surface-size", 1024);
+user_pref("gfx.content.skia-font-cache-size", 2); // Bound Skia glyph cache to 2MB per process
+user_pref("gfx.canvas.max-size", 2048);
+user_pref("gfx.webrender.max-cached-texture-bytes", 524288);
 user_pref("gfx.canvas.accelerated", false); // Avoid ~340MB in-process Intel D3D11/DXGI Canvas heap commit
 user_pref("gfx.canvas.accelerated.cache-size", 2);
-user_pref("gfx.webrender.max-cached-texture-bytes", 524288); // 512KB WebRender texture cache for ultra-lean RAM
 user_pref("widget.windows.window_occlusion_tracking.enabled", true);
 user_pref("gfx.font_rendering.cleartype_params.rendering_mode", 5); // Crisp hardware DirectWrite ClearType
 user_pref("gfx.font_rendering.directwrite.use_gdi_table_loading", false); // Pure DirectWrite table loading
 user_pref("layout.frame_rate", -1); // Auto-sync with display refresh rate (60Hz/120Hz/144Hz/240Hz)
 user_pref("media.decoder.skip-to-keyframe", true); // Drop non-keyframe backlog on heavy media streams
 user_pref("media.suspend-bkgnd-video.enabled", true); // Auto-suspend background tab video decode
-user_pref("gfx.webrender.pre-cache-shaders", false); // Faster cold startup without upfront shader-cache stall
+user_pref("gfx.webrender.precache-shaders", false); // Faster cold startup without upfront shader-cache stall
 
 user_pref("general.smoothScroll", true);
 user_pref("general.smoothScroll.msdPhysics.enabled", true);
@@ -190,13 +199,13 @@ user_pref("browser.cache.disk.enable", true);
 user_pref("browser.cache.offline.enable", false);
 user_pref("network.http.rcwn.enabled", false);
 user_pref("dom.push.enabled", false); // Disable persistent background WebPush service & socket
-user_pref("browser.cache.disk.smart_size.enabled", false); // Enforce exact 32 MB SSD cache for fast loads without index bloat
-user_pref("browser.cache.disk.capacity", 32768); // 32 MB SSD disk cache (smaller index in RAM)
+user_pref("browser.cache.disk.smart_size.enabled", false); // Enforce exact 32 MB SSD cache for lean index in RAM
+user_pref("browser.cache.disk.capacity", 32768); // 32 MB SSD disk cache (minimal index in RAM)
 user_pref("browser.cache.memory.enable", true);
 user_pref("browser.cache.memory.capacity", 512); // 512KB ultra-lean RAM cache (backed by 32 MB SSD disk cache)
 user_pref("browser.cache.memory.max_entry_size", 512);
 user_pref("browser.sessionhistory.max_total_viewers", 0); // Do not pin full prior DOM trees in bfcache RAM
-user_pref("browser.sessionhistory.max_entries", 6);
+user_pref("browser.sessionhistory.max_entries", 4);
 user_pref("media.memory_cache_max_size", 512);
 user_pref("media.memory_caches_combined_limit_kb", 1024);
 user_pref("media.cache_readahead_limit", 8);
@@ -213,7 +222,7 @@ user_pref("places.history.expiration.max_pages", 1500);
 user_pref("browser.tabs.unloadOnLowMemory", true);
 user_pref("browser.tabs.remote.unloadOnLowMemory", true);
 user_pref("browser.tabs.lowMemoryPercentThreshold", 55); // Proactive background tab hibernation
-user_pref("browser.tabs.min_inactive_duration_before_unload", 45000); // Hibernate idle background tabs after 45s on low memory
+user_pref("browser.tabs.min_inactive_duration_before_unload", 15000); // Hibernate idle background tabs after 15s on low memory
 user_pref("browser.tabs.loadInBackground", true);
 user_pref("browser.tabs.loadBookmarksInBackground", true);
 user_pref("browser.tabs.remote.cooperativeStreamedProcessing", true);
@@ -227,7 +236,10 @@ user_pref("browser.warnOnQuitShortcut", false);
 user_pref("browser.download.autohideButton", false);
 user_pref("extensions.unifiedExtensions.button.always_show", true);
 user_pref("pdfjs.disabled", false);
+user_pref("pdfjs.enableScripting", false);
 user_pref("reader.parse-on-load.enabled", true);
+user_pref("extensions.formautofill.addresses.enabled", false);
+user_pref("extensions.formautofill.creditCards.enabled", false);
 user_pref("signon.rememberSignons", true);
 user_pref("browser.low_commit.memory_saver.enabled", true);
 user_pref("browser.low_commit.memory_saver.threshold_mb", 512);
@@ -259,9 +271,22 @@ user_pref("services.sync.enabled", false);
 user_pref("extensions.pocket.enabled", false);
 user_pref("browser.ml.enable", false); // Disable background local ML inference runtime
 user_pref("browser.ml.chat.enabled", false);
+user_pref("browser.ml.chat.menu", false);
+user_pref("browser.ml.chat.page", false);
+user_pref("browser.ml.chat.shortcuts", false);
+user_pref("browser.ml.chat.sidebar", false);
 user_pref("browser.ml.linkPreview.enabled", false);
 user_pref("browser.tabs.groups.smart.enabled", false);
+user_pref("browser.tabs.groups.smart.userEnabled", false);
 user_pref("browser.aiwindow.enabled", false);
+user_pref("browser.translations.enable", false); // Disable redundant heavy WASM offline translator (user has translate extension)
+user_pref("browser.translations.automaticallyPopup", false);
+user_pref("browser.translations.select.enable", false);
+user_pref("browser.translations.quickAction.enabled", false);
+user_pref("browser.ipProtection.enabled", false); // Disable background Mozilla VPN/IPProtection module tree
+user_pref("browser.ipProtection.features.autoStart", false);
+user_pref("browser.ipProtection.autoStartEnabled", false);
+user_pref("browser.ipProtection.autoRestoreEnabled", false);
 user_pref("app.update.auto", false);
 user_pref("app.update.enabled", false);
 user_pref("extensions.update.enabled", false);
@@ -296,6 +321,8 @@ user_pref("browser.tabs.remote.separatePrivilegedContentProcess", false);
 user_pref("browser.startup.page", 1); // 1 = Load clean Form start page (about:home)
 user_pref("browser.startup.homepage", "about:home"); // Built-in fast dark start page with Bing China & shortcuts
 user_pref("browser.newtabpage.enabled", true); // Enable clean search new tab page
+user_pref("browser.newtabpage.disableNewTabAsAddon", true); // Custom blanktab/startpage needs no newtab WebExtension background page
+user_pref("browser.startup.homepage.abouthome_cache.enabled", false);
 user_pref("browser.newtab.preload", false); // Static startpage (<5KB) opens instantly without holding a spare preloaded DOM
 user_pref("browser.newtabpage.activity-stream.aboutHome.enabled", true);
 user_pref("browser.newtabpage.activity-stream.showSearch", true);
@@ -317,8 +344,6 @@ user_pref("browser.newtabpage.activity-stream.showSponsored", false);
 user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
 user_pref("browser.toolbars.bookmarks.visibility", "never");
 user_pref("extensions.langpacks.signatures.required", false);
-user_pref("intl.locale.requested", "zh-CN");
-user_pref("intl.locale.matchOS", false);
 user_pref("browser.urlbar.placeholderName", "Bing");
 user_pref("browser.urlbar.placeholderName.private", "Bing");
 user_pref("browser.search.defaultenginename", "Bing");
