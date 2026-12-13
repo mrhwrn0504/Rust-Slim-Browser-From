@@ -87,7 +87,7 @@ user_pref("javascript.options.mem.gc_per_zone", true);
 user_pref("javascript.options.mem.gc_incremental_slice_ms", 6); // 6ms slice fits 144Hz/120Hz/60Hz frame budgets
 user_pref("javascript.options.mem.gc_on_tab_switch", true); // Reclaim detached JS objects on tab switch
 user_pref("dom.timeout.enable_budget_timer_throttling", true); // Budget JS timer execution for background tabs
-user_pref("dom.timeout.background_throttling_max_budget", 50); // 50ms execution budget for dormant tabs
+user_pref("dom.timeout.background_throttling_max_budget", 20); // 20ms execution budget for dormant tabs
 user_pref("dom.timeout.background_budget_regenerate_rate", 1); // 1ms regeneration per second
 user_pref("dom.cycle_collector.incremental", true); // Incremental Cycle Collection for DOM lifecycle
 user_pref("dom.cycle_collector.max_slice_time", 5); // 5ms max CC slice for 0-jank frame pacing
@@ -149,11 +149,11 @@ user_pref("layout.display-list.retain.chrome", true);
 user_pref("layout.css.servo.parallel-element-styling", true); // Parallel multi-threaded CSS restyling
 
 // 9. GPU Compositing, WebRender & APZ Momentum Scrolling (Zero-Jank, No SWGL Bloat)
-user_pref("layers.gpu-process.enabled", true); // Isolate graphics work in the GPU process
+user_pref("layers.gpu-process.enabled", true); // Avoid loading ~150MB NVIDIA / ~66MB Intel D3D11 compiler DLLs inside main process (-86~94MB Priv)
 user_pref("layers.acceleration.force-enabled", true);
 user_pref("gfx.webrender.all", true);
-user_pref("gfx.webrender.software", false); // Disable CPU SWGL (was consuming 74.6MB CPU RAM!)
-user_pref("webgl.out-of-process", true); // Keep WebGL work out of the content process
+user_pref("gfx.webrender.software", false); // Prefer WebRender pipeline without pinning extra SWGL surface pools
+user_pref("webgl.out-of-process", true); // Keep WebGL work out of the main/content process
 user_pref("gfx.webrender.compositor", true);
 user_pref("gfx.webrender.compositor.force-enabled", false); // Avoid Intel UHD 27.20 D3D11 compositor GPU crash/SW-WR fallback
 user_pref("gfx.webrender.picture-caching", true);
@@ -162,7 +162,7 @@ user_pref("widget.windows.high-priority-compositor", false); // Keep compositor 
 user_pref("gfx.canvas.max-size", 4096); // Bound canvas texture dimensions to avoid runaway VRAM commit
 user_pref("gfx.canvas.accelerated", false); // Avoid ~340MB in-process Intel D3D11/DXGI Canvas heap commit
 user_pref("gfx.canvas.accelerated.cache-size", 2);
-user_pref("gfx.webrender.max-cached-texture-bytes", 1048576); // 1MB WebRender texture cache for ultra-lean RAM
+user_pref("gfx.webrender.max-cached-texture-bytes", 524288); // 512KB WebRender texture cache for ultra-lean RAM
 user_pref("widget.windows.window_occlusion_tracking.enabled", true);
 user_pref("gfx.font_rendering.cleartype_params.rendering_mode", 5); // Crisp hardware DirectWrite ClearType
 user_pref("gfx.font_rendering.directwrite.use_gdi_table_loading", false); // Pure DirectWrite table loading
@@ -193,7 +193,7 @@ user_pref("dom.push.enabled", false); // Disable persistent background WebPush s
 user_pref("browser.cache.disk.smart_size.enabled", false); // Enforce exact 32 MB SSD cache for fast loads without index bloat
 user_pref("browser.cache.disk.capacity", 32768); // 32 MB SSD disk cache (smaller index in RAM)
 user_pref("browser.cache.memory.enable", true);
-user_pref("browser.cache.memory.capacity", 1024); // 1 MB ultra-lean RAM cache (backed by 64 MB SSD disk cache)
+user_pref("browser.cache.memory.capacity", 512); // 512KB ultra-lean RAM cache (backed by 32 MB SSD disk cache)
 user_pref("browser.cache.memory.max_entry_size", 512);
 user_pref("browser.sessionhistory.max_total_viewers", 0); // Do not pin full prior DOM trees in bfcache RAM
 user_pref("browser.sessionhistory.max_entries", 6);
@@ -231,8 +231,9 @@ user_pref("reader.parse-on-load.enabled", true);
 user_pref("signon.rememberSignons", true);
 user_pref("browser.low_commit.memory_saver.enabled", true);
 user_pref("browser.low_commit.memory_saver.threshold_mb", 512);
+user_pref("browser.low_commit_space_threshold_mb", 4096);
 user_pref("dom.suspend_inactive.enabled", true);
-user_pref("dom.min_background_timeout_value", 1000);
+user_pref("dom.min_background_timeout_value", 10000); // Throttle inactive background tab JS timers to 10s intervals to prevent page-fault rebound
 user_pref("browser.sessionstore.interval", 60000); // 60s session save interval
 user_pref("browser.sessionstore.dom_storage_saving_interval", 30000);
 user_pref("browser.sessionstore.max_tabs_undo", 3);
@@ -268,6 +269,14 @@ user_pref("browser.search.update", false);
 user_pref("browser.safebrowsing.malware.enabled", false);
 user_pref("browser.safebrowsing.phishing.enabled", false);
 user_pref("browser.safebrowsing.downloads.enabled", false);
+user_pref("privacy.trackingprotection.enabled", false);
+user_pref("privacy.trackingprotection.pbmode.enabled", false);
+user_pref("urlclassifier.malwareTable", "");
+user_pref("urlclassifier.phishTable", "");
+user_pref("urlclassifier.trackingTable", "");
+user_pref("urlclassifier.trackingAnnotationTable", "");
+user_pref("urlclassifier.trackingWhitelistTable", "");
+user_pref("urlclassifier.trackingAnnotationWhitelistTable", "");
 user_pref("browser.discovery.enabled", false);
 user_pref("network.captive-portal-service.enabled", false); // Eliminate unsolicited captive portal HTTP pings on startup
 user_pref("network.connectivity-service.enabled", false); // Eliminate background connectivity HTTP probes

@@ -32,16 +32,46 @@ struct LastInputInfo {
     dw_time: u32,
 }
 
+#[repr(C)]
+#[derive(Default, Copy, Clone)]
+struct FileTime {
+    dw_low_date_time: u32,
+    dw_high_date_time: u32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct ProcessMemoryCountersEx {
+    cb: u32,
+    page_fault_count: u32,
+    peak_working_set_size: usize,
+    working_set_size: usize,
+    quota_peak_paged_pool_usage: usize,
+    quota_paged_pool_usage: usize,
+    quota_peak_non_paged_pool_usage: usize,
+    quota_non_paged_pool_usage: usize,
+    pagefile_usage: usize,
+    peak_pagefile_usage: usize,
+    private_usage: usize,
+}
+
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
     fn CloseHandle(handle: *mut c_void) -> i32;
     fn SetProcessWorkingSetSize(h_process: *mut c_void, dw_min: usize, dw_max: usize) -> i32;
+    fn SetProcessWorkingSetSizeEx(h_process: *mut c_void, dw_min: usize, dw_max: usize, flags: u32) -> i32;
+    fn GetProcessTimes(h: *mut c_void, cr: *mut FileTime, ex: *mut FileTime, kr: *mut FileTime, us: *mut FileTime) -> i32;
     fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> *mut c_void;
     fn Process32FirstW(snapshot: *mut c_void, entry: *mut ProcessEntry32W) -> i32;
     fn Process32NextW(snapshot: *mut c_void, entry: *mut ProcessEntry32W) -> i32;
     fn GetTickCount() -> u32;
+}
+
+#[link(name = "psapi")]
+unsafe extern "system" {
+    fn GetProcessMemoryInfo(h: *mut c_void, pmc: *mut ProcessMemoryCountersEx, cb: u32) -> i32;
 }
 
 #[link(name = "user32")]
@@ -120,11 +150,53 @@ fn clean_lock(profile_dir: &Path) {
     let _ = fs::remove_file(profile_dir.join("parent.lock"));
 }
 
+const MB: usize = 1024 * 1024;
+const HARDWS_MAX_ENABLE: u32 = 4;
+const HARDWS_MAX_DISABLE: u32 = 8;
+
+fn working_set_budget(priv_bytes: usize) -> (usize, usize) {
+    if priv_bytes >= 50 * MB {
+        (24 * MB, 64 * MB)
+    } else if priv_bytes >= 20 * MB {
+        (4 * MB, 12 * MB)
+    } else {
+        (1 * MB, 4 * MB)
+    }
+}
+
+fn process_private_bytes(h: *mut c_void) -> Option<usize> {
+    unsafe {
+        let mut pmc = ProcessMemoryCountersEx { cb: mem::size_of::<ProcessMemoryCountersEx>() as u32, ..Default::default() };
+        if GetProcessMemoryInfo(h, &mut pmc, pmc.cb) != 0 { Some(pmc.private_usage) } else { None }
+    }
+}
+
 fn trim_pid(pid: u32) {
     unsafe {
         let h = OpenProcess(0x0100 | 0x1000, 0, pid);
         if !h.is_null() {
             SetProcessWorkingSetSize(h, usize::MAX, usize::MAX);
+            CloseHandle(h);
+        }
+    }
+}
+
+fn cap_pid(pid: u32) {
+    unsafe {
+        let h = OpenProcess(0x0100 | 0x1000, 0, pid);
+        if !h.is_null() {
+            let (min_ws, max_ws) = working_set_budget(process_private_bytes(h).unwrap_or(60 * MB));
+            SetProcessWorkingSetSizeEx(h, min_ws, max_ws, HARDWS_MAX_ENABLE);
+            CloseHandle(h);
+        }
+    }
+}
+
+fn uncap_pid(pid: u32) {
+    unsafe {
+        let h = OpenProcess(0x0100 | 0x1000, 0, pid);
+        if !h.is_null() {
+            SetProcessWorkingSetSizeEx(h, 4 * MB, 512 * MB, HARDWS_MAX_DISABLE);
             CloseHandle(h);
         }
     }
@@ -159,29 +231,48 @@ fn collect_process_tree(root_pid: u32) -> Vec<u32> {
     tree
 }
 
+fn tree_cpu_ms(pids: &[u32]) -> u64 {
+    let to_u64 = |ft: FileTime| ((ft.dw_high_date_time as u64) << 32) | (ft.dw_low_date_time as u64);
+    let mut total_100ns = 0u64;
+    for &pid in pids {
+        unsafe {
+            let h = OpenProcess(0x1000, 0, pid);
+            if !h.is_null() {
+                let (mut c, mut e, mut k, mut u) = Default::default();
+                if GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) != 0 {
+                    total_100ns += to_u64(k) + to_u64(u);
+                }
+                CloseHandle(h);
+            }
+        }
+    }
+    total_100ns / 10_000
+}
+
 fn trim_process_tree(root_pid: u32) {
     for pid in collect_process_tree(root_pid) { trim_pid(pid); }
     unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX); }
 }
 
-fn user_idle_info() -> (u32, u32) {
+fn cap_process_tree(root_pid: u32) {
+    for pid in collect_process_tree(root_pid) { cap_pid(pid); }
+    unsafe { SetProcessWorkingSetSizeEx(GetCurrentProcess(), MB, 4 * MB, HARDWS_MAX_ENABLE); }
+}
+
+fn uncap_process_tree(root_pid: u32) {
+    for pid in collect_process_tree(root_pid) { uncap_pid(pid); }
+    unsafe { SetProcessWorkingSetSizeEx(GetCurrentProcess(), MB, 32 * MB, HARDWS_MAX_DISABLE); }
+}
+
+fn user_idle_ms() -> u32 {
     unsafe {
         let mut lii = LastInputInfo { cb_size: mem::size_of::<LastInputInfo>() as u32, dw_time: 0 };
         if GetLastInputInfo(&mut lii) != 0 && lii.dw_time != 0 {
-            (GetTickCount().wrapping_sub(lii.dw_time), lii.dw_time)
+            GetTickCount().wrapping_sub(lii.dw_time)
         } else {
-            (10_000, 0)
+            10_000
         }
     }
-}
-
-fn should_trim_idle(idle_ms: u32, input_tick: u32, last_tick: u32, since_last_trim_secs: u64) -> bool {
-    if idle_ms < 8000 {
-        return false;
-    }
-    // Wait until loading settles, trim once per idle episode (20s cooldown), or gently every 28s.
-    (input_tick != last_tick && since_last_trim_secs >= 20)
-        || (idle_ms >= 25_000 && since_last_trim_secs >= 28)
 }
 
 fn sleep_interruptible(running: &AtomicBool, total_ms: u64) {
@@ -297,43 +388,47 @@ fn main() {
         }
 
         let mut trimmed_minimized = false;
-        let mut settle_stage = 0u8;
+        let mut capped = false;
         let launch_done_at = Instant::now();
-        let mut last_idle_trim = Instant::now();
-        let mut last_trimmed_input_tick = 0u32;
+        let mut last_cap_at = Instant::now();
+        let mut prev_cpu_at = Instant::now();
+        let mut prev_cpu_ms = tree_cpu_ms(&collect_process_tree(child_pid));
         while guard_running.load(Ordering::Relaxed) {
-            sleep_interruptible(&guard_running, if settle_stage < 2 { 500 } else { 3000 });
+            sleep_interruptible(&guard_running, if capped { 500 } else { 1500 });
             if !guard_running.load(Ordering::Relaxed) { break; }
 
             let hwnd = branding.hwnd as *mut c_void;
             sanitize_window_title(hwnd);
             let minimized = !hwnd.is_null() && unsafe { IsIconic(hwnd) != 0 };
-            if minimized && (!trimmed_minimized || last_idle_trim.elapsed().as_secs() >= 45) {
+            if minimized && (!trimmed_minimized || last_cap_at.elapsed().as_secs() >= 45) {
                 if !trimmed_minimized {
-                    thread::sleep(Duration::from_secs(2));
+                    sleep_interruptible(&guard_running, 2000);
                 }
                 if guard_running.load(Ordering::Relaxed) && unsafe { IsIconic(hwnd) != 0 } {
                     trim_process_tree(child_pid);
                     trimmed_minimized = true;
-                    last_idle_trim = Instant::now();
+                    capped = false;
+                    last_cap_at = Instant::now();
                 }
             } else if !minimized {
                 trimmed_minimized = false;
-                let elapsed = launch_done_at.elapsed().as_millis();
-                if settle_stage == 0 && elapsed >= 6000 {
-                    trim_process_tree(child_pid);
-                    settle_stage = 1;
-                    last_idle_trim = Instant::now();
-                } else if settle_stage == 1 && elapsed >= 15000 {
-                    trim_process_tree(child_pid);
-                    settle_stage = 2;
-                    last_idle_trim = Instant::now();
-                } else if settle_stage >= 2 {
-                    let (idle_ms, input_tick) = user_idle_info();
-                    if should_trim_idle(idle_ms, input_tick, last_trimmed_input_tick, last_idle_trim.elapsed().as_secs()) {
-                        trim_process_tree(child_pid);
-                        last_idle_trim = Instant::now();
-                        last_trimmed_input_tick = input_tick;
+                let pids = collect_process_tree(child_pid);
+                let cur_cpu = tree_cpu_ms(&pids);
+                let dt_ms = prev_cpu_at.elapsed().as_millis() as u64;
+                let cpu_rate = cur_cpu.saturating_sub(prev_cpu_ms) * 1000 / dt_ms.max(1);
+                prev_cpu_ms = cur_cpu;
+                prev_cpu_at = Instant::now();
+
+                let idle_ms = user_idle_ms();
+                let busy = cpu_rate >= 1200;
+                if capped && (idle_ms < 2500 || busy) {
+                    uncap_process_tree(child_pid);
+                    capped = false;
+                } else if !busy && launch_done_at.elapsed().as_millis() >= 7000 && idle_ms >= 5500 {
+                    if !capped || last_cap_at.elapsed().as_secs() >= 15 {
+                        cap_process_tree(child_pid);
+                        capped = true;
+                        last_cap_at = Instant::now();
                     }
                 }
             }
@@ -373,12 +468,12 @@ mod tests {
     }
 
     #[test]
-    fn test_idle_trim_policy() {
-        assert!(!should_trim_idle(3000, 100, 50, 25));
-        assert!(!should_trim_idle(8500, 100, 50, 10));
-        assert!(should_trim_idle(8500, 100, 50, 20));
-        assert!(!should_trim_idle(12_000, 100, 100, 22));
-        assert!(should_trim_idle(30_000, 100, 100, 28));
+    fn test_working_set_budget_tiers() {
+        assert_eq!(working_set_budget(80 * MB), (24 * MB, 64 * MB));
+        assert_eq!(working_set_budget(28 * MB), (4 * MB, 12 * MB));
+        assert_eq!(working_set_budget(7 * MB), (1 * MB, 4 * MB));
+        let priv_bytes = process_private_bytes(unsafe { GetCurrentProcess() });
+        assert!(priv_bytes.unwrap_or(0) > 0);
     }
 
     #[test]
