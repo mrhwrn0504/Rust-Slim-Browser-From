@@ -56,6 +56,7 @@ user_pref("network.process.enabled", false); // Run networking in-process, savin
 user_pref("media.rdd-process.enabled", false); // Decode media in-process, eliminating standalone RDD process
 user_pref("media.rdd-ffmpeg.enabled", false);
 user_pref("media.utility-process.enabled", false); // Decode audio in-process without extra utility daemon
+user_pref("media.allow-audio-non-utility", true); // Gecko 140+ opt-out of mandatory utility audio decoder process (~9MB)
 user_pref("media.utility-ffmpeg.enabled", false);
 user_pref("media.utility-wmf.enabled", false);
 user_pref("media.utility-mfmediaengine.enabled", false);
@@ -150,6 +151,7 @@ user_pref("image.mem.decode_bytes_at_a_time", 65536); // Fast progressive decode
 user_pref("layout.display-list.retain", true); // RDL: Only rebuild mutated display items
 user_pref("layout.display-list.retain.chrome", true);
 user_pref("layout.css.servo.parallel-element-styling", true); // Parallel multi-threaded CSS restyling
+user_pref("layout.css.stylesheet-cache.timeout_ms", 3000); // Release shared CSS stylesheet cache after 3s instead of 15s
 
 // 9. GPU Compositing, WebRender & APZ Momentum Scrolling (In-Process Hardware D3D11 WR: -150MB & Faster Cold Boot)
 user_pref("layers.gpu-process.enabled", false); // Avoid 240-300MB duplicate GPU process while retaining hardware WR
@@ -161,6 +163,7 @@ user_pref("webgl.out-of-process", false);
 user_pref("gfx.webrender.compositor", false);
 user_pref("gfx.webrender.compositor.force-enabled", false);
 user_pref("gfx.webrender.compositor.surface-pool-size", 4);
+user_pref("gfx.webrender.triple-buffering.enabled", false); // Double-buffer instead of triple-buffer saves swapchain/target RAM
 user_pref("gfx.webrender.picture-caching", true);
 user_pref("gfx.webrender.threaded-present", false);
 user_pref("gfx.webrender.render-backend-thread-count", 1);
@@ -279,6 +282,31 @@ user_pref("browser.ml.linkPreview.enabled", false);
 user_pref("browser.tabs.groups.smart.enabled", false);
 user_pref("browser.tabs.groups.smart.userEnabled", false);
 user_pref("browser.aiwindow.enabled", false);
+user_pref("browser.smartwindow.enabled", false);
+user_pref("browser.smartwindow.autoTabGrouping.enabled", false);
+user_pref("browser.smartwindow.autoTabGrouping.preloadModels", false);
+user_pref("browser.smartwindow.agent.enabled", false);
+user_pref("browser.smartwindow.agent.toolbar.enabled", false);
+user_pref("browser.smartwindow.smartformfill.enabled", false);
+user_pref("browser.smartwindow.resumeActivity.enabled", false);
+user_pref("browser.smartwindow.resumeCards.enabled", false);
+user_pref("browser.smartwindow.sidebar.openByDefault", false);
+user_pref("browser.backup.enabled", false);
+user_pref("browser.backup.archive.enabled", false);
+user_pref("browser.backup.restore.enabled", false);
+user_pref("browser.promo.relay.enabled", false);
+user_pref("browser.urlbar.quicksuggest.enabled", false);
+user_pref("browser.urlbar.quicksuggest.online.enabled", false);
+user_pref("browser.urlbar.quicksuggest.rustEnabled", false);
+user_pref("browser.urlbar.quicksuggest.mlEnabled", false);
+user_pref("browser.urlbar.suggest.trending", false);
+user_pref("browser.urlbar.suggest.weather", false);
+user_pref("browser.urlbar.suggest.sports", false);
+user_pref("browser.urlbar.suggest.yelp", false);
+user_pref("browser.urlbar.suggest.amp", false);
+user_pref("browser.urlbar.suggest.mdn", false);
+user_pref("browser.urlbar.suggest.addons", false);
+user_pref("browser.urlbar.suggest.wikipedia", false);
 user_pref("browser.translations.enable", false); // Disable redundant heavy WASM offline translator (user has translate extension)
 user_pref("browser.translations.automaticallyPopup", false);
 user_pref("browser.translations.select.enable", false);
