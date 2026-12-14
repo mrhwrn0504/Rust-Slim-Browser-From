@@ -111,7 +111,7 @@ fn main() {
             sleep_if(&grun, if IN_TRAY.load(Ordering::Acquire) { 400 } else { 350 }); if !grun.load(Ordering::Relaxed) { break; }
             let hwnd = st.hwnd as *mut c_void;
             match sanitize_title(hwnd) { Some(true) => { IN_TRAY.store(true, Ordering::Release); tray_at = Instant::now(); tray_t = false; cap = false; continue; } Some(false) => { restore_from_tray(); tray_t = false; cap = false; streak = 0; continue; } None => {} }
-            if IN_TRAY.load(Ordering::Acquire) { if !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 } { unsafe { ShowWindow(hwnd, 0); } } if !tray_t && tray_at.elapsed().as_millis() >= 1200 { apply_tree(cpid, WsOp::Tray); tray_t = true; } continue; }
+            if IN_TRAY.load(Ordering::Acquire) { if !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 } { unsafe { ShowWindow(hwnd, 0); } } if (!tray_t && tray_at.elapsed().as_millis() >= 1200) || (tray_t && tray_at.elapsed().as_secs() >= 15) { apply_tree(cpid, WsOp::Tray); tray_t = true; tray_at = Instant::now(); } continue; }
             tray_t = false;
             if !hwnd.is_null() && unsafe { IsIconic(hwnd) != 0 } {
                 if !min_t || cap_at.elapsed().as_secs() >= 45 { if !min_t { sleep_if(&grun, 2000); } if grun.load(Ordering::Relaxed) && !IN_TRAY.load(Ordering::Relaxed) && unsafe { IsIconic(hwnd) != 0 } { apply_tree(cpid, WsOp::Trim); min_t = true; cap = false; cap_at = Instant::now(); } }
