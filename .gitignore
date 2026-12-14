@@ -1,5 +1,7 @@
 # Build & IDE artifacts
 target/
+__pycache__/
+*.pyc
 *.pdb
 *.obj
 *.res
