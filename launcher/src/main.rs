@@ -47,7 +47,7 @@ fn collect_process_tree(root: u32) -> Vec<u32> { let mut pairs = Vec::with_capac
 fn is_zen_running() -> bool { let mut ok = false; snap_procs(|e| if !ok { let n = e.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(260); ok = String::from_utf16_lossy(&e.sz_exe_file[..n]).eq_ignore_ascii_case("zen.exe"); }); ok }
 fn tree_cpu_ms(pids: &[u32]) -> u64 { let u = |ft: FileTime| ((ft.dw_high_date_time as u64) << 32) | ft.dw_low_date_time as u64; pids.iter().map(|&p| unsafe { let h = OpenProcess(0x1000, 0, p); if h.is_null() { return 0; } let (mut c, mut e, mut k, mut us) = Default::default(); let ms = if GetProcessTimes(h, &mut c, &mut e, &mut k, &mut us) != 0 { u(k) + u(us) } else { 0 }; CloseHandle(h); ms }).sum::<u64>() / 10_000 }
 fn apply_tree(root: u32, op: WsOp) {
-    let set = |h: *mut c_void, lo: usize, hi: usize| unsafe { match op { WsOp::Trim => SetProcessWorkingSetSize(h, usize::MAX, usize::MAX), WsOp::Cap | WsOp::Tray => SetProcessWorkingSetSizeEx(h, lo, hi, 4), WsOp::Uncap => SetProcessWorkingSetSizeEx(h, lo, hi, 8) } };
+    let set = |h: *mut c_void, lo: usize, hi: usize| unsafe { match op { WsOp::Trim => SetProcessWorkingSetSize(h, usize::MAX, usize::MAX), WsOp::Cap => SetProcessWorkingSetSizeEx(h, lo, hi, 4), WsOp::Tray => { SetProcessWorkingSetSize(h, usize::MAX, usize::MAX); SetProcessWorkingSetSizeEx(h, lo, hi, 4) }, WsOp::Uncap => SetProcessWorkingSetSizeEx(h, lo, hi, 8) } };
     for pid in collect_process_tree(root) { let h = unsafe { OpenProcess(0x1100, 0, pid) }; if !h.is_null() { let (lo, hi) = match op { WsOp::Cap => working_set_budget(proc_priv(h).unwrap_or(60 * MB)), WsOp::Tray => tray_budget(proc_priv(h).unwrap_or(60 * MB)), WsOp::Uncap => (4 * MB, 512 * MB), WsOp::Trim => (0, 0) }; set(h, lo, hi); unsafe { CloseHandle(h); } } }
     let (lo, hi) = match op { WsOp::Cap | WsOp::Tray => (MB, 4 * MB), _ => (MB, 32 * MB) }; set(unsafe { GetCurrentProcess() }, lo, hi);
 }
@@ -68,7 +68,7 @@ unsafe extern "system" fn tray_wnd_proc(hw: *mut c_void, msg: u32, wp: usize, lp
         if msg == 0x8002 { restore_from_tray(); return 0; }
         if msg == 0x8001 {
             let ev = (lp & 0xFFFF) as u32; if ev == 0x0202 || ev == 0x0203 { restore_from_tray(); return 0; }
-            if ev == 0x0205 { let (mut pt, hm) = (Point { x: 0, y: 0 }, CreatePopupMenu()); GetCursorPos(&mut pt); AppendMenuW(hm, 0, 101, to_w("显示 Form 浏览器").as_ptr()); AppendMenuW(hm, 0, 102, to_w("深度释放运行内存").as_ptr()); AppendMenuW(hm, 0, 103, to_w("彻底退出 Form").as_ptr()); SetForegroundWindow(hw); let cmd = TrackPopupMenu(hm, 0x0102, pt.x, pt.y, 0, hw, std::ptr::null()); PostMessageW(hw, 0, 0, 0); DestroyMenu(hm); if cmd == 101 { restore_from_tray(); } else if cmd == 102 { let p = ZEN_PID.load(Ordering::Relaxed); if p != 0 { apply_tree(p, WsOp::Trim); } } else if cmd == 103 { if let Some(d) = PROF_DIR.get() { let _ = fs::write(d.join(".form_quit"), b"1"); } let zhw = ZEN_HWND.load(Ordering::Acquire) as *mut c_void; if !zhw.is_null() { ShowWindow(zhw, 4); PostMessageW(zhw, 0x0010, 0, 0); } } return 0; }
+            if ev == 0x0205 { let (mut pt, hm) = (Point { x: 0, y: 0 }, CreatePopupMenu()); GetCursorPos(&mut pt); AppendMenuW(hm, 0, 101, to_w("显示 Form 浏览器").as_ptr()); AppendMenuW(hm, 0, 102, to_w("深度释放运行内存").as_ptr()); AppendMenuW(hm, 0, 103, to_w("彻底退出 Form").as_ptr()); SetForegroundWindow(hw); let cmd = TrackPopupMenu(hm, 0x0102, pt.x, pt.y, 0, hw, std::ptr::null()); PostMessageW(hw, 0, 0, 0); DestroyMenu(hm); if cmd == 101 { restore_from_tray(); } else if cmd == 102 { let p = ZEN_PID.load(Ordering::Relaxed); if p != 0 { apply_tree(p, WsOp::Trim); } } else if cmd == 103 { IN_TRAY.store(false, Ordering::Release); if let Some(d) = PROF_DIR.get() { let _ = fs::write(d.join(".form_quit"), b"1"); } let zhw = ZEN_HWND.load(Ordering::Acquire) as *mut c_void; if !zhw.is_null() { ShowWindow(zhw, 4); PostMessageW(zhw, 0x0010, 0, 0); } } return 0; }
         }
         if msg == 0x0010 { DestroyWindow(hw); return 0; } if msg == 0x0002 { PostQuitMessage(0); return 0; } DefWindowProcW(hw, msg, wp, lp)
     }
@@ -108,10 +108,10 @@ fn main() {
         let (mut min_t, mut cap, mut tray_t, mut streak, boot, mut cap_at, mut cpu_at, mut tray_at) = (false, false, false, 0u8, Instant::now(), Instant::now(), Instant::now(), Instant::now());
         let init = collect_process_tree(cpid); let (mut prev_n, mut prev_cpu) = (init.len(), tree_cpu_ms(&init));
         while grun.load(Ordering::Relaxed) {
-            sleep_if(&grun, if IN_TRAY.load(Ordering::Acquire) { 800 } else { 350 }); if !grun.load(Ordering::Relaxed) { break; }
+            sleep_if(&grun, if IN_TRAY.load(Ordering::Acquire) { 400 } else { 350 }); if !grun.load(Ordering::Relaxed) { break; }
             let hwnd = st.hwnd as *mut c_void;
             match sanitize_title(hwnd) { Some(true) => { IN_TRAY.store(true, Ordering::Release); tray_at = Instant::now(); tray_t = false; cap = false; continue; } Some(false) => { restore_from_tray(); tray_t = false; cap = false; streak = 0; continue; } None => {} }
-            if IN_TRAY.load(Ordering::Acquire) { if !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 } && tray_at.elapsed().as_millis() >= 900 { IN_TRAY.store(false, Ordering::Release); apply_tree(cpid, WsOp::Uncap); tray_t = false; } else if !tray_t && tray_at.elapsed().as_millis() >= 1500 { apply_tree(cpid, WsOp::Tray); tray_t = true; } continue; }
+            if IN_TRAY.load(Ordering::Acquire) { if !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 } { unsafe { ShowWindow(hwnd, 0); } } if !tray_t && tray_at.elapsed().as_millis() >= 1200 { apply_tree(cpid, WsOp::Tray); tray_t = true; } continue; }
             tray_t = false;
             if !hwnd.is_null() && unsafe { IsIconic(hwnd) != 0 } {
                 if !min_t || cap_at.elapsed().as_secs() >= 45 { if !min_t { sleep_if(&grun, 2000); } if grun.load(Ordering::Relaxed) && !IN_TRAY.load(Ordering::Relaxed) && unsafe { IsIconic(hwnd) != 0 } { apply_tree(cpid, WsOp::Trim); min_t = true; cap = false; cap_at = Instant::now(); } }
