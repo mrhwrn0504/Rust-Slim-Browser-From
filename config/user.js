@@ -97,7 +97,7 @@ user_pref("javascript.options.compact_on_user_inactive", true);
 user_pref("javascript.options.compact_on_user_inactive_delay", 5000); // Compact inactive JS zones after 5s idle
 user_pref("javascript.options.gc_on_memory_pressure", true);
 user_pref("javascript.options.mem.gc_balanced_heap_limits", true);
-user_pref("javascript.options.mem.gc_allocation_threshold_mb", 2); // Trigger GC sooner to bound idle JS heap
+user_pref("javascript.options.mem.gc_allocation_threshold_mb", 2); // Trigger GC sooner without startup GC thrash
 user_pref("javascript.options.mem.gc_malloc_threshold_base_mb", 4);
 user_pref("javascript.options.mem.gc_urgent_threshold_mb", 2);
 user_pref("javascript.options.mem.gc_low_frequency_heap_growth", 105);
@@ -204,22 +204,29 @@ user_pref("network.http.rcwn.enabled", false);
 user_pref("dom.push.enabled", false); // Disable persistent background WebPush service & socket
 user_pref("browser.cache.disk.smart_size.enabled", false); // Enforce exact 32 MB SSD cache for lean index in RAM
 user_pref("browser.cache.disk.capacity", 32768); // 32 MB SSD disk cache (minimal index in RAM)
+user_pref("browser.cache.disk.max_chunks_memory_usage", 1024); // Bound SSD cache chunk index in RAM to 1MB
+user_pref("browser.cache.disk.metadata_memory_limit", 64); // 64KB metadata index cap
+user_pref("browser.cache.disk.preload_chunk_count", 1);
 user_pref("browser.cache.memory.enable", true);
 user_pref("browser.cache.memory.capacity", 512); // 512KB ultra-lean RAM cache (backed by 32 MB SSD disk cache)
 user_pref("browser.cache.memory.max_entry_size", 512);
 user_pref("browser.sessionhistory.max_total_viewers", 0); // Do not pin full prior DOM trees in bfcache RAM
-user_pref("browser.sessionhistory.max_entries", 4);
+user_pref("browser.sessionhistory.max_entries", 2);
 user_pref("media.memory_cache_max_size", 512);
 user_pref("media.memory_caches_combined_limit_kb", 1024);
 user_pref("media.cache_readahead_limit", 8);
 user_pref("media.cache_resume_threshold", 4);
-user_pref("image.mem.max_decoded_image_kb", 2048); // 2 MB ultra-lean decoded-image cache
-user_pref("image.mem.surfacecache.max_size_kb", 1024);
+user_pref("image.mem.max_decoded_image_kb", 1024); // 1 MB ultra-lean decoded-image cache
+user_pref("image.mem.surfacecache.max_size_kb", 512);
+user_pref("image.mem.surfacecache.min_expiration_ms", 2000);
+user_pref("image.mem.shared.unmap.force-enabled", true); // Unmap idle shared decoded image surfaces promptly
+user_pref("image.mem.shared.unmap.min_expiration_ms", 2000);
+user_pref("image.mem.shared.unmap.min_threshold_kb", 128);
 user_pref("image.mem.discardable", true);
 user_pref("image.mem.animated.discardable", true);
-user_pref("image.mem.min_discard_timeout_ms", 2000);
+user_pref("image.mem.min_discard_timeout_ms", 1500);
 user_pref("dom.storage.default_quota", 5120);
-user_pref("places.history.expiration.max_pages", 1500);
+user_pref("places.history.expiration.max_pages", 1000);
 
 // 11. Intelligent Tab Lifecycle & Session I/O Optimization
 user_pref("browser.tabs.unloadOnLowMemory", true);

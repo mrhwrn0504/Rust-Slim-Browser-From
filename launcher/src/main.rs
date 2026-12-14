@@ -156,11 +156,11 @@ const HARDWS_MAX_DISABLE: u32 = 8;
 
 fn working_set_budget(priv_bytes: usize) -> (usize, usize) {
     if priv_bytes >= 260 * MB {
-        (64 * MB, 192 * MB)
+        (48 * MB, 152 * MB)
     } else if priv_bytes >= 150 * MB {
-        (48 * MB, 128 * MB)
+        (32 * MB, 108 * MB)
     } else if priv_bytes >= 50 * MB {
-        (24 * MB, 64 * MB)
+        (16 * MB, 48 * MB)
     } else if priv_bytes >= 20 * MB {
         (4 * MB, 12 * MB)
     } else {
@@ -483,9 +483,9 @@ mod tests {
 
     #[test]
     fn test_working_set_budget_tiers() {
-        assert_eq!(working_set_budget(320 * MB), (64 * MB, 192 * MB));
-        assert_eq!(working_set_budget(220 * MB), (48 * MB, 128 * MB));
-        assert_eq!(working_set_budget(80 * MB), (24 * MB, 64 * MB));
+        assert_eq!(working_set_budget(320 * MB), (48 * MB, 152 * MB));
+        assert_eq!(working_set_budget(220 * MB), (32 * MB, 108 * MB));
+        assert_eq!(working_set_budget(80 * MB), (16 * MB, 48 * MB));
         assert_eq!(working_set_budget(28 * MB), (4 * MB, 12 * MB));
         assert_eq!(working_set_budget(7 * MB), (1 * MB, 4 * MB));
         let priv_bytes = process_private_bytes(unsafe { GetCurrentProcess() });
