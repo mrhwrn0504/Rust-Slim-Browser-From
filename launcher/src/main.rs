@@ -34,7 +34,7 @@ const MB: usize = 1024 * 1024;
 const BRANDS: [&str; 7] = ["Mozilla Firefox", "Nightly", "微软浏览器", "浏览器", "Microsoft", "AetherBrowser", "Zen Browser"];
 static ZEN_HWND: AtomicUsize = AtomicUsize::new(0); static ZEN_PID: AtomicU32 = AtomicU32::new(0);
 static TRAY_HWND: AtomicUsize = AtomicUsize::new(0); static TRAY_ICO: AtomicUsize = AtomicUsize::new(0);
-static IN_TRAY: AtomicBool = AtomicBool::new(false); static PROF_DIR: OnceLock<PathBuf> = OnceLock::new();
+static IN_TRAY: AtomicBool = AtomicBool::new(false); static AUTO_CAP: AtomicBool = AtomicBool::new(false); static PROF_DIR: OnceLock<PathBuf> = OnceLock::new();
 struct BrandState { pids: Vec<u32>, big: usize, small: usize, hwnd: usize }
 #[derive(Copy, Clone, PartialEq)] enum WsOp { Trim, Cap, Uncap, Tray }
 fn to_w(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
@@ -66,7 +66,7 @@ unsafe extern "system" fn brand_cb(hwnd: *mut c_void, lp: isize) -> i32 {
 }
 unsafe extern "system" fn tray_wnd_proc(hw: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize {
     unsafe {
-        if msg == 0x8002 { restore_from_tray(); return 0; }
+        if msg == 0x8002 { restore_from_tray(); return 0; } if msg == 0x8003 { let p = ZEN_PID.load(Ordering::Relaxed); if p != 0 { apply_tree(p, WsOp::Trim); } return 0; } if msg == 0x8004 { AUTO_CAP.store(false, Ordering::Release); if !IN_TRAY.load(Ordering::Acquire) { let p = ZEN_PID.load(Ordering::Relaxed); if p != 0 { apply_tree(p, WsOp::Uncap); } } return 0; } if msg == 0x8005 { AUTO_CAP.store(true, Ordering::Release); return 0; }
         if msg == 0x8001 {
             let ev = (lp & 0xFFFF) as u32; if ev == 0x0202 || ev == 0x0203 { restore_from_tray(); return 0; }
             if ev == 0x0205 { let (mut pt, hm) = (Point { x: 0, y: 0 }, CreatePopupMenu()); GetCursorPos(&mut pt); AppendMenuW(hm, 0, 101, to_w("显示 Form 浏览器").as_ptr()); AppendMenuW(hm, 0, 102, to_w("深度释放运行内存").as_ptr()); AppendMenuW(hm, 0, 103, to_w("彻底退出 Form").as_ptr()); SetForegroundWindow(hw); let cmd = TrackPopupMenu(hm, 0x0102, pt.x, pt.y, 0, hw, std::ptr::null()); PostMessageW(hw, 0, 0, 0); DestroyMenu(hm); if cmd == 101 { restore_from_tray(); } else if cmd == 102 { let p = ZEN_PID.load(Ordering::Relaxed); if p != 0 { apply_tree(p, WsOp::Trim); } } else if cmd == 103 { IN_TRAY.store(false, Ordering::Release); if let Some(d) = PROF_DIR.get() { let _ = fs::write(d.join(".form_quit"), b"1"); } let zhw = ZEN_HWND.load(Ordering::Acquire) as *mut c_void; if !zhw.is_null() { ShowWindow(zhw, 4); PostMessageW(zhw, 0x0010, 0, 0); } } return 0; }
@@ -116,7 +116,9 @@ fn main() {
             if IN_TRAY.load(Ordering::Acquire) { if !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 } { unsafe { ShowWindow(hwnd, 0); } } if (!tray_t && tray_at.elapsed().as_millis() >= 1200) || (tray_t && tray_at.elapsed().as_secs() >= 15) { apply_tree(rpid(), WsOp::Tray); tray_t = true; tray_at = Instant::now(); } continue; }
             tray_t = false;
             if !hwnd.is_null() && unsafe { IsIconic(hwnd) != 0 } {
-                if !min_t || cap_at.elapsed().as_secs() >= 45 { if !min_t { sleep_if(&grun, 2000); } if grun.load(Ordering::Relaxed) && !IN_TRAY.load(Ordering::Relaxed) && unsafe { IsIconic(hwnd) != 0 } { apply_tree(rpid(), WsOp::Trim); min_t = true; cap = false; cap_at = Instant::now(); } }
+                if AUTO_CAP.load(Ordering::Acquire) && (!min_t || cap_at.elapsed().as_secs() >= 45) { if !min_t { sleep_if(&grun, 2000); } if grun.load(Ordering::Relaxed) && !IN_TRAY.load(Ordering::Acquire) && AUTO_CAP.load(Ordering::Acquire) && unsafe { IsIconic(hwnd) != 0 } { apply_tree(rpid(), WsOp::Trim); min_t = true; cap = false; cap_at = Instant::now(); } }
+            } else if !AUTO_CAP.load(Ordering::Acquire) {
+                min_t = false; if cap { apply_tree(rpid(), WsOp::Uncap); cap = false; } streak = 0;
             } else {
                 min_t = false; let pids = collect_process_tree(rpid()); let cpu = tree_cpu_ms(&pids);
                 let (rate, idle) = (cpu.saturating_sub(prev_cpu) * 1000 / (cpu_at.elapsed().as_millis() as u64).max(1), user_idle_ms());
