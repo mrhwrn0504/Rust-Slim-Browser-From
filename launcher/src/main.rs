@@ -46,7 +46,7 @@ fn collect_process_tree(root: u32) -> Vec<u32> { let mut pairs = Vec::with_capac
 fn find_zen(ppid: Option<u32>) -> Option<u32> { let mut pid = None; snap_procs(|e| if pid.is_none() && ppid.map_or(true, |p| e.th32_parent_process_id == p) { let n = e.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(260); if String::from_utf16_lossy(&e.sz_exe_file[..n]).eq_ignore_ascii_case("zen.exe") { pid = Some(e.th32_process_id); } }); pid }
 fn tree_cpu_ms(pids: &[u32]) -> u64 { let u = |ft: FileTime| ((ft.dw_high_date_time as u64) << 32) | ft.dw_low_date_time as u64; pids.iter().map(|&p| unsafe { let h = OpenProcess(0x1000, 0, p); if h.is_null() { return 0; } let (mut c, mut e, mut k, mut us) = Default::default(); let ms = if GetProcessTimes(h, &mut c, &mut e, &mut k, &mut us) != 0 { u(k) + u(us) } else { 0 }; CloseHandle(h); ms }).sum::<u64>() / 10_000 }
 fn apply_tree(root: u32, op: WsOp) {
-    let prio: u32 = if op == WsOp::Uncap { 5 } else { 1 };
+    let prio: u32 = if matches!(op, WsOp::Uncap | WsOp::Cap) { 5 } else { 1 };
     let set = |h: *mut c_void, lo: usize, hi: usize| unsafe { SetProcessInformation(h, 0, &prio as *const u32 as _, 4); match op { WsOp::Trim => SetProcessWorkingSetSize(h, usize::MAX, usize::MAX), WsOp::Cap => SetProcessWorkingSetSizeEx(h, lo, hi, 4), WsOp::Tray => { SetProcessWorkingSetSize(h, usize::MAX, usize::MAX); SetProcessWorkingSetSizeEx(h, lo, hi, 4) }, WsOp::Uncap => SetProcessWorkingSetSizeEx(h, lo, hi, 8) } };
     for pid in collect_process_tree(root) { let h = unsafe { OpenProcess(0x1300, 0, pid) }; if !h.is_null() { let (lo, hi) = match op { WsOp::Cap => working_set_budget(proc_priv(h).unwrap_or(60 * MB)), WsOp::Tray => tray_budget(proc_priv(h).unwrap_or(60 * MB)), WsOp::Uncap => (4 * MB, 512 * MB), WsOp::Trim => (0, 0) }; set(h, lo, hi); unsafe { CloseHandle(h); } } }
     let (lo, hi) = match op { WsOp::Cap | WsOp::Tray => (MB, 2 * MB), _ => (MB, 32 * MB) }; unsafe { HeapCompact(GetProcessHeap(), 0); } set(unsafe { GetCurrentProcess() }, lo, hi);
@@ -122,7 +122,7 @@ fn main() {
                 let rate = cpu.saturating_sub(prev_cpu) * 1000 / (cpu_at.elapsed().as_millis() as u64).max(1);
                 let burst = (pids.len() > prev_n && rate >= 400) || rate >= if cap { 900 } else { 550 };
                 (prev_n, prev_cpu, cpu_at) = (pids.len(), cpu, Instant::now()); streak = if burst { 0 } else { streak.saturating_add(1) };
-                if cap && burst { apply_tree(rpid(), WsOp::Uncap); cap = false; } else if streak >= 2 && boot.elapsed().as_millis() >= 4500 && (!cap || cap_at.elapsed().as_secs() >= 15) { apply_tree(rpid(), WsOp::Cap); cap = true; cap_at = Instant::now(); }
+                if cap && burst { apply_tree(rpid(), WsOp::Uncap); cap = false; } else if streak >= 8 && boot.elapsed().as_millis() >= 4500 && (!cap || cap_at.elapsed().as_secs() >= 15) { apply_tree(rpid(), WsOp::Cap); cap = true; cap_at = Instant::now(); }
             }
         }
         unsafe { if big != 0 { DestroyIcon(big as _); } if small != 0 { DestroyIcon(small as _); } }
